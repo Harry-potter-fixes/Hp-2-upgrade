@@ -1,0 +1,54 @@
+# Harry Potter and the Chamber of Secrets - Widescreen Fix
+# You need your own copy of the game. This does not contain the game.
+
+Add-Type -AssemblyName System.Windows.Forms
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$width = $screen.Width
+$height = $screen.Height
+Write-Host "Detected resolution: $width x $height"
+
+# Calculate Hor+ FOV from original 90 FOV at 4:3
+$aspect = $width / $height
+$fov = 2 * [Math]::Atan([Math]::Tan(90 * [Math]::PI / 360) * $aspect / (4/3)) * 180 / [Math]::PI
+$fov = [Math]::Round($fov, 2)
+Write-Host "Calculated FOV: $fov"
+
+# HP2 keeps its config in Documents OR in the game System folder
+$docs = [Environment]::GetFolderPath("MyDocuments")
+$possiblePaths = @(
+    (Join-Path $docs "Harry Potter II\HP2.ini"),
+    (Join-Path $docs "Harry Potter and the Chamber of Secrets\HP2.ini"),
+    "C:\Program Files (x86)\EA Games\Harry Potter and the Chamber of Secrets\system\HP2.ini",
+    "C:\Program Files\EA Games\Harry Potter and the Chamber of Secrets\system\HP2.ini"
+)
+
+$hpIni = $possiblePaths | Where-Object { Test-Path $_ } | Select-Object -First 1
+
+if (-not $hpIni) {
+    Write-Host "ERROR: HP2.ini not found. Start the game once first, then run this fix again."
+    pause
+    exit
+}
+
+Write-Host "Found: $hpIni"
+Copy-Item $hpIni "$hpIni.bak" -Force
+
+$content = Get-Content $hpIni -Raw
+$content = $content -replace "FullscreenViewportX=\d+", "FullscreenViewportX=$width"
+$content = $content -replace "FullscreenViewportY=\d+", "FullscreenViewportY=$height"
+$content = $content -replace "WindowedViewportX=\d+", "WindowedViewportX=$width"
+$content = $content -replace "WindowedViewportY=\d+", "WindowedViewportY=$height"
+Set-Content $hpIni $content
+
+# User.ini is in the same folder as HP2.ini
+$userIni = Join-Path (Split-Path $hpIni) "User.ini"
+if (Test-Path $userIni) {
+    Copy-Item $userIni "$userIni.bak" -Force
+    $user = Get-Content $userIni -Raw
+    $user = $user -replace "DesiredFOV=[\d\.]+", "DesiredFOV=$fov"
+    $user = $user -replace "DefaultFOV=[\d\.]+", "DefaultFOV=$fov"
+    Set-Content $userIni $user
+}
+
+Write-Host "Done! Do not change resolution in the game options."
+pause
